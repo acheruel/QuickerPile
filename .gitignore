@@ -1,0 +1,12 @@
+.venv/
+node_modules/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.log
+tmp/
+
+# Written by build_portable.py (published in the GitHub releases)
+/QuickerPile-v*.html
+/release/
+/dist/version.js

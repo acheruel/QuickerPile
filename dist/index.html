@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>QuickerPile</title>
+  <meta name="description" content="Lateral p-y analysis of a single pile in layered soils.">
+  <meta property="og:title" content="QuickerPile"><meta property="og:description" content="Lateral p-y analysis of a single pile in layered soils."><meta name="theme-color" content="#102d41">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23102d41'/%3E%3Ctext x='12' y='47' font-size='48' fill='%2356e0bb' font-family='sans-serif'%3EQ%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">Q<span>↓</span></span><div>Quicker<span>Pile</span></div></div>
+    <p class="top-warning" role="note"><span class="warning-symbol" aria-hidden="true">!</span><span data-en="Indicative preliminary values only; not a substitute for detailed design.">Valeurs préliminaires indicatives ; ne remplacent pas une conception détaillée.</span></p>
+    <div class="header-right"><div class="release-info"><b id="release-version"></b><small id="release-date"></small></div><button id="method-open" class="method-open" type="button" data-en="Method and assumptions">Méthode et hypothèses</button><div class="language" role="group" aria-label="Language / Langue"><button type="button" data-lang="en">EN</button><button type="button" data-lang="fr">FR</button></div><a class="github-link" href="https://github.com/acheruel/QuickerPile" target="_blank" rel="noopener noreferrer" title="GitHub · acheruel/QuickerPile" aria-label="GitHub · acheruel/QuickerPile"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a></div>
+  </header>
+  <main class="workspace">
+    <aside class="inputs" aria-label="Données" data-en-label="Input">
+      <button type="button" class="panel-toggle" id="panel-toggle" aria-expanded="true" aria-controls="input-content" title="" aria-label="Afficher ou masquer les données" data-en-label="Show or hide the input"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8 10 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div class="panel-heading"><h1 data-en="Pile model">Modèle du pieu</h1><button type="button" class="text-button" id="reset" data-en="Reset">Réinitialiser</button></div>
+      <div class="project-bar">
+        <label class="project-name-field"><span class="pn-label" data-en="Model name">Nom du modèle</span><span class="pn-wrap"><input id="project-name" maxlength="120" autocomplete="off" spellcheck="false"><svg class="pn-pencil" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 14.5l-.8 2.3 2.3-.8L15 6.5 13.5 5z M12.5 6l1.5 1.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></span><span id="dirty-state" role="status"></span></label>
+        <div class="project-actions">
+          <div class="qb-menu"><button type="button" class="menu-button" aria-haspopup="menu" aria-expanded="false"><svg class="mi-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.8h6.5L15.5 7v10.2H5z M11.5 2.8V7h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><span data-en="File">Fichier</span><span class="caret" aria-hidden="true">▾</span></button>
+            <div class="menu-pop" role="menu">
+              <button type="button" id="open-project" role="menuitem"><svg class="mi-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5h5l1.6 1.8h8.4v8.7h-15z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><span class="mi-text"><b data-en="Open">Ouvrir</b><small data-en="QuickerPile project (.json)">Projet QuickerPile (.json)</small></span><kbd>Ctrl O</kbd></button>
+              <button type="button" id="save-project" role="menuitem"><svg class="mi-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 3.5h10.5l2.5 2.5v10.5h-13z M6.5 3.5v4h6v-4 M6 16.5v-5h8v5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><span class="mi-text"><b data-en="Save">Enregistrer</b><small data-en="Downloads the project (.json)">Télécharge le projet (.json)</small></span><kbd>Ctrl S</kbd></button>
+              <div class="menu-sep" role="separator"></div>
+              <button type="button" id="report" role="menuitem"><svg class="mi-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 3h11v14h-11z M7 7h6 M7 10h6 M7 13h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="mi-text"><b data-en="Report">Rapport</b><small data-en="Current case, printable (.html)">Cas affiché, imprimable (.html)</small></span></button>
+              <button type="button" id="export-csv" role="menuitem"><svg class="mi-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 4h13v12h-13z M3.5 8h13 M3.5 12h13 M8 4v12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><span class="mi-text"><b data-en="Results">Résultats</b><small data-en="Station table (.csv)">Table des stations (.csv)</small></span></button>
+              <button type="button" id="export-springs" role="menuitem"><svg class="mi-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 10h3l1.5-4 3 8 3-8 1.5 4h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="mi-text"><b data-en="Springs">Ressorts</b><small data-en="p-y and F-y curves at each node (.csv)">Courbes p-y et F-y à chaque nœud (.csv)</small></span></button>
+            </div></div>
+          <div class="qb-menu"><button type="button" class="menu-button" aria-haspopup="menu" aria-expanded="false"><svg class="mi-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h5 M12 6h5 M8.2 3v12.5h3.6V3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg><span data-en="Examples">Exemples</span><span class="caret" aria-hidden="true">▾</span></button>
+            <div class="menu-pop menu-examples" role="menu" id="examples-list"></div></div>
+          <div class="history"><button type="button" id="undo" title="" aria-label="Annuler (Ctrl Z)" data-en-label="Undo (Ctrl Z)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4L3.5 7.5 7 11 M3.8 7.5H12a4 4 0 0 1 0 8H8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" id="redo" title="" aria-label="Rétablir (Ctrl Y)" data-en-label="Redo (Ctrl Y)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13 4l3.5 3.5L13 11 M16.2 7.5H8a4 4 0 0 0 0 8h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+          <input id="project-file" type="file" accept=".json,application/json" hidden>
+        </div>
+      </div>
+      <div class="input-tabs" role="tablist" aria-label="Données du modèle" data-en-label="Model input"><button type="button" role="tab" aria-controls="input-content" data-panel="pile" data-en="Pile">Pieu</button><button type="button" role="tab" aria-controls="input-content" data-panel="soil" data-en="Soils">Sols</button><button type="button" role="tab" aria-controls="input-content" data-panel="cases" data-en="Loads">Charges</button><button type="button" role="tab" aria-controls="input-content" data-panel="options" data-en="Options">Options</button></div>
+      <div id="input-content" role="tabpanel"></div>
+    </aside>
+    <section class="results" aria-labelledby="results-title"><h2 id="results-title" class="sr-only" data-en="Results">Résultats</h2>
+      <div class="result-toolbar"><nav class="case-band" id="case-band" aria-label="Cas de charge" data-en-label="Load cases"></nav><div id="status" role="status" aria-live="polite"></div></div>
+      <div class="structure-panel"><span id="load-caption"></span><b id="structure-name"></b></div>
+      <div id="error" class="error hidden" role="alert"></div>
+      <div class="metrics" id="metrics"></div>
+      <div class="chart-toolbar">
+        <div class="view-tabs" role="tablist" aria-label="Vue des résultats" data-en-label="Result view"><button type="button" role="tab" aria-controls="diagrams-view" data-view="diagrams" data-en="Diagrams">Diagrammes</button><button type="button" role="tab" aria-controls="curves-view" data-view="curves" data-en="p-y curves">Courbes p-y</button><button type="button" role="tab" aria-controls="table-view" data-view="table" data-en="Station table">Table des stations</button></div>
+        <div class="position-controls" id="diagrams-controls"><label><span data-en="Depth z">Profondeur z</span><input id="station" class="qb-num" type="text" inputmode="decimal" autocomplete="off"> m</label><input id="station-slider" type="range" min="0" step="any" aria-label="Profondeur depuis la tête" data-en-label="Depth from the head"></div>
+        <div class="position-controls hidden" id="curves-controls"><label><span data-en="Depth from ground">Profondeur depuis le terrain</span><input id="inspect-depth" class="qb-num" type="text" inputmode="decimal" autocomplete="off"> m</label><input id="inspect-slider" type="range" min="0" step="any" aria-label="Profondeur depuis le terrain" data-en-label="Depth from the ground line"></div>
+      </div>
+      <div id="diagrams-view" class="result-view" role="tabpanel"><div id="profiles" class="profiles"></div><div id="station-readout" class="station-readout"></div></div>
+      <div id="curves-view" class="result-view hidden" role="tabpanel"><div id="curve-content"></div></div>
+      <div id="table-view" class="result-view hidden" role="tabpanel"></div>
+      <div class="checks hidden" id="checks"></div>
+    </section>
+  </main>
+  <dialog id="replace-dialog"><form method="dialog"><h2 data-en="Unsaved changes">Modifications non enregistrées</h2><p data-en="Save the current project before replacing it?">Enregistrer le projet actuel avant de le remplacer ?</p><div class="dialog-actions"><button value="cancel" data-en="Cancel">Annuler</button><button value="discard" data-en="Discard">Ne pas enregistrer</button><button value="save" class="primary" data-en="Save">Enregistrer</button></div></form></dialog>
+  <dialog id="method-dialog" aria-labelledby="method-title"><div class="sp-head"><b id="method-title" data-en="Method and assumptions">Méthode et hypothèses</b><button type="button" class="icon-button" id="method-close" title="" aria-label="Fermer" data-en-label="Close">×</button></div><div id="method-view" class="method-body"></div></dialog>
+  <script src="./version.js"></script>
+  <script src="./js/engine.js" id="engine"></script>
+  <script src="./js/core.js"></script>
+  <script src="./js/springs.js"></script>
+  <script src="./js/examples.js"></script>
+  <script src="./js/method.js"></script>
+  <script src="./js/inputs.js"></script>
+  <script src="./js/results.js"></script>
+  <script src="./js/report.js"></script>
+  <script src="./js/boot.js"></script>
+</body>
+</html>
