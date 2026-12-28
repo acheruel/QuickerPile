@@ -764,7 +764,9 @@ def solve(c, case_index=0):
         lineSearch=(
             "potential_energy"
             if energy_mode
-            else "residual_merit" if nonlinear else "residual_norm"
+            else "residual_merit"
+            if nonlinear
+            else "residual_norm"
         ),
         nominalSteps=c["steps"],
         attempts=0,
