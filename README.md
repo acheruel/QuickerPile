@@ -8,7 +8,7 @@ that runs offline in the browser, in English and French.
 
 ![QuickerPile, steel tube in stiff clay and weak rock](docs/screenshots/diagrams.png)
 
-*Version 0.5 · 2026-12-28 · Anthony Chéruel · [Version history](CHANGELOG.md)*
+*Version 0.5.1 · 2026-12-28 · Anthony Chéruel · [Version history](CHANGELOG.md)*
 
 ## Scope
 

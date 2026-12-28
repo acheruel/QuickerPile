@@ -1,5 +1,11 @@
 # QuickerPile — version history
 
+## What's new in 0.5.1
+
+- New logo.
+- The online app is published with each version, always at
+  https://acheruel.github.io/QuickerPile/.
+
 ## What's new in 0.5
 
 First public release.

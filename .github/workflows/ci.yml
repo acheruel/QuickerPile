@@ -1,7 +1,7 @@
-name: Tests and release
+name: Tests, site and release
 
-# Every pull request is tested. On main, a release is created for a new version
-# number once all the tests pass.
+# Every pull request is tested. On main, the site is published only when all the
+# tests pass, then a release is created for a new version number.
 on:
   push:
     branches: [main]
@@ -31,6 +31,12 @@ jobs:
           path: |
             QuickerPile-v*.html
             release/SHA256SUMS.txt
+      # The site is the tested portable page, at an address without version number.
+      - run: mkdir site && cp QuickerPile-v*.html site/index.html
+      - uses: actions/upload-pages-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: site
 
   browser:
     needs: build
@@ -43,6 +49,23 @@ jobs:
       - run: npm install --no-save --no-package-lock playwright@1.66.1
       - run: npx playwright install --with-deps chromium
       - run: node tests/browser/smoke.cjs
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: [build, browser]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+      - id: deployment
+        uses: actions/deploy-pages@v4
 
   release:
     if: github.ref == 'refs/heads/main'
