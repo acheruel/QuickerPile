@@ -39,3 +39,5 @@ Pour travailler sur la page, lancer `python build_portable.py` une fois, puis
 2. Ajouter « What's new in X » en tête de `CHANGELOG.md`.
 3. Une fois la pull request fusionnée et les tests passés, GitHub crée la release avec la
    page portable et sa somme SHA-256.
+4. Copier cette page portable dans `QuickerPile/index.html` du dépôt
+   `acheruel.github.io` : c'est elle qui s'ouvre à https://acheruel.github.io/QuickerPile/.

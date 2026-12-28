@@ -4,7 +4,7 @@ Lateral analysis of a single vertical pile in layered soils with nonlinear p-y c
 displacement, rotation, moment, shear and soil reaction along the depth. One HTML file
 that runs offline in the browser, in English and French.
 
-**Download: [latest release](https://github.com/acheruel/QuickerPile/releases/latest)**
+**Open the app: https://acheruel.github.io/QuickerPile/** · [Download the latest release](https://github.com/acheruel/QuickerPile/releases/latest)
 
 ![QuickerPile, steel tube in stiff clay and weak rock](docs/screenshots/diagrams.png)
 
@@ -24,8 +24,8 @@ that runs offline in the browser, in English and French.
 
 ## Use
 
-Download `QuickerPile-v<version>-<date>.html` and open it in a recent Chrome, Edge or
-Firefox. Nothing to install; projects stay on your computer.
+Open the app online, or download `QuickerPile-v<version>-<date>.html` to use it offline, in
+a recent Chrome, Edge or Firefox. Nothing to install; projects stay on your computer.
 
 > **Indicative preliminary values only; not a substitute for detailed design.**
 > Static loading, single pile. No cyclic loading, group effect, seismic analysis or axial
