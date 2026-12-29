@@ -52,11 +52,12 @@ const PileExport = (() => {
     }
     return toCsv(rows);
   }
-  function buildResultCsv(item,result) {
+  // items: [{item, result}], one per solved case.
+  function buildResultCsv(items) {
     const head=L(
       ['cas','z_m','profondeur_sol_m','y_m','theta_rad','M_kNm','V_kN','p_kN_m','sigma_v_kPa','couche','u_sol_m','y_relatif_m','profondeur_equivalente_m','EI_secant_kNm2','courbure_1_m','N_kN'],
       ['case','z_m','soil_depth_m','y_m','theta_rad','M_kNm','V_kN','p_kN_m','sigma_v_kPa','layer','u_soil_m','y_relative_m','equivalent_depth_m','EI_secant_kNm2','curvature_1_m','N_kN']);
-    return toCsv([head,...result.nodes.map(n=>[item.name,n.z,n.soilDepth,n.y,n.theta,n.M,n.V,n.p,n.sigma,n.layer?.name??n.layer,n.ySoil,n.yRelative,n.equivalentDepth,n.EI,n.kappa,result.N])]);
+    return toCsv([head,...items.flatMap(({item,result})=>result.nodes.map(n=>[item.name,n.z,n.soilDepth,n.y,n.theta,n.M,n.V,n.p,n.sigma,n.layer?.name??n.layer,n.ySoil,n.yRelative,n.equivalentDepth,n.EI,n.kappa,result.N]))]);
   }
   return {sampleCurve,buildSpringCsv,buildResultCsv,toCsv,rangeHint};
 })();

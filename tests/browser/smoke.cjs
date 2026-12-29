@@ -20,6 +20,7 @@ async function main() {
   const browser = await chromium.launch();
   const context = await browser.newContext({viewport: {width: 1500, height: 1000}, locale: 'fr-CA'});
   const page = await context.newPage();
+  page.setDefaultTimeout(10000);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => ['error', 'warning'].includes(m.type()) && errors.push(m.text()));
@@ -31,7 +32,7 @@ async function main() {
   };
   const settled = async () => {
     await page.waitForTimeout(300); // the wait before an analysis starts
-    await page.waitForFunction(() => !running && (mesh || !result), null, {timeout: 30000});
+    await page.waitForFunction(() => !running && (!check().ok || casesReady()) && (mesh || !result), null, {timeout: 15000});
   };
   const head = () => page.textContent('.metric:first-child .metric-value');
   const menu = async (index, id) => {
@@ -48,7 +49,7 @@ async function main() {
   await step('start in French with results', async () => {
     await page.goto(pathToFileURL(path.join(ROOT, PAGE)).href);
     await settled();
-    assert.match(await head(), /^3,64 mm/);
+    assert.match(await head(), /^4,71 mm/);
     assert.equal(await page.locator('#profiles .plot').count(), 6);
   });
 
@@ -58,11 +59,11 @@ async function main() {
     await settled();
     assert.equal(await page.inputValue('[data-path="D"]'), '1');
     const edited = await head();
-    assert.notEqual(edited, '3,64 mm');
+    assert.notEqual(edited, '4,71 mm');
     assert.match(await page.textContent('#dirty-state'), /non enregistré/);
     await page.keyboard.press('Control+z');
     await settled();
-    assert.match(await head(), /^3,64 mm/);
+    assert.match(await head(), /^4,71 mm/);
     await page.keyboard.press('Control+y');
     await settled();
     assert.equal(await head(), edited);
@@ -79,6 +80,12 @@ async function main() {
     await settled();
     assert.ok(!(await page.isVisible('#error')));
     assert.equal(await page.evaluate(() => project.layers.at(-1).bottom), 20);
+    // A pile that ends above the last layer keeps the whole borehole.
+    await page.fill('[data-path="L"]', '5');
+    await settled();
+    assert.ok(await page.evaluate(() => result && project.layers.length === 2));
+    await page.click('#undo');
+    await settled();
     await page.click('#undo');
     await settled();
   });
@@ -103,7 +110,7 @@ async function main() {
     assert.equal(await page.locator('[data-action="delete-layer"]').count(), 3);
     await page.click('[data-action="delete-layer"] >> nth=2');
     await settled();
-    assert.match(await head(), /^3,64 mm/);
+    assert.match(await head(), /^4,71 mm/);
   });
 
   await step('loads: cases, imposed head, soil movement, distributed load', async () => {
@@ -125,6 +132,44 @@ async function main() {
     assert.deepEqual(await page.evaluate(() => project.cases[3].soilMovement), [[0, 0.02], [6, 0.0105], [16, 0]]);
     await page.click('[data-action="delete-case"][data-index="3"]');
     await settled();
+  });
+
+  await step('sections: reinforced concrete, HP and notices', async () => {
+    await page.click('[data-panel="pile"]');
+    assert.match(await page.textContent('.section-summary'), /Mr = 632/);
+    await page.fill('[data-path="bars"]', '8');
+    await settled();
+    assert.doesNotMatch(await page.textContent('.section-summary'), /Mr = 632/);
+    await page.selectOption('[data-path="section"]', 'hp');
+    await settled();
+    assert.equal(await page.evaluate(() => project.D), 0.31);
+    assert.match(await page.textContent('#notices'), /10 % de D/);
+    await page.selectOption('[data-path="section"]', 'solid');
+    await settled();
+    assert.ok(await page.evaluate(() => result && !result.section?.limit));
+  });
+
+  await step('group multipliers', async () => {
+    await page.click('[data-group="group"] > summary');
+    await page.selectOption('[data-path="group.row"]', '2');
+    await settled();
+    assert.match(await page.textContent('#checks'), /Multiplicateur de groupe/);
+    await page.fill('[data-path="group.spacing"]', '0,1');
+    await settled();
+    assert.ok(await page.isVisible('#error'));
+    await page.click('#undo');
+    await page.selectOption('[data-path="group.row"]', 'none');
+    await settled();
+    assert.equal(await page.evaluate(() => project.group), undefined);
+  });
+
+  await step('all cases: table, envelope, back to one case', async () => {
+    await page.click('[data-view="cases"]');
+    assert.equal(await page.locator('.case-table tbody tr').count(), 3);
+    assert.equal(await page.locator('.envelope').count(), 5);
+    await page.click('.case-table [data-case="2"]');
+    assert.ok(await page.isVisible('#diagrams-view'));
+    assert.equal(await page.evaluate(() => caseIndex), 2);
   });
 
   await step('stiffness: moment-curvature law and segments', async () => {
@@ -161,6 +206,8 @@ async function main() {
   await step('save, exports, and open again', async () => {
     const report = fs.readFileSync(await save('#report'), 'utf8');
     assert.match(report, /Valeurs préliminaires/);
+    assert.match(report, /Synthèse des cas/);
+    assert.equal(report.match(/<h2>Stations/g).length, 3);
     assert.match(fs.readFileSync(await save('#export-csv'), 'utf8'), /^\ufeffcas;z_m/);
     assert.match(fs.readFileSync(await save('#export-springs'), 'utf8'), /mobilisé/);
     const file = await save('#save-project');
@@ -197,6 +244,19 @@ async function main() {
       const text = await page.evaluate(() => document.body.innerText);
       assert.doesNotMatch(text, /[éèàçêî](?!ruel)|Couche|Longueur|Profondeur/, panel);
     }
+  });
+
+  await step('unsaved work is offered again after a reload', async () => {
+    await page.fill('#project-name', 'Kept');
+    await settled();
+    page.once('dialog', dialog => dialog.accept());
+    await page.reload();
+    await settled();
+    assert.ok(await page.isVisible('#restore-bar'));
+    await page.click('#restore-do');
+    await settled();
+    assert.equal(await page.inputValue('#project-name'), 'Kept');
+    assert.ok(!(await page.isVisible('#restore-bar')));
   });
 
   await step('phone: no horizontal scroll', async () => {

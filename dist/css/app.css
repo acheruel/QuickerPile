@@ -41,6 +41,11 @@ small{font-size:.75rem}
 .github-link:hover{color:#fff;background:#17384c}
 .topbar :focus-visible{outline-color:#73e4c2}
 
+#restore-bar{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin:12px 28px 0;padding:9px 12px;background:#eef6f8;border:1px solid #cfe0e7;border-radius:8px}
+.rb-text{display:flex;flex-direction:column;min-width:0;font-size:.8125rem}
+.rb-text small{color:#4f6774;overflow-wrap:anywhere}
+.rb-actions{display:flex;gap:6px}
+
 /* Input panel */
 .workspace{display:grid;grid-template-columns:364px minmax(0,1fr);gap:18px;padding:12px 28px 24px}
 .inputs{align-self:start;position:sticky;top:12px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 2px 7px #15354a08;max-height:calc(100vh - 78px);display:flex;flex-direction:column}
@@ -109,6 +114,9 @@ kbd{font:600 .6875rem "Segoe UI",Arial,sans-serif;color:var(--axis);border:1px s
 .icon-button{padding:2px 9px;font-size:1.15rem;line-height:1;color:var(--muted)}
 .section-props{margin:4px 0 9px;color:var(--muted);font-size:.8125rem;line-height:1.55}
 .section-props b{color:var(--ink);font-variant-numeric:tabular-nums}
+.section-summary{display:flex;align-items:center;gap:14px}
+.section-summary svg{flex:none}
+.section-props .py-plot{margin-top:8px;max-width:100%}
 .sub-card{margin:10px 0;padding-top:8px;border-top:1px solid var(--line)}
 .sub-head{display:flex;align-items:center;gap:8px;min-height:28px;margin-bottom:5px;font-size:.8125rem}
 .sub-head small{color:var(--muted)}
@@ -142,11 +150,14 @@ textarea{display:block;margin-top:4px;resize:vertical;line-height:1.45;tab-size:
 .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-top:10px}
 .metric{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:baseline;background:#fff;padding:7px 14px 8px;min-width:0}
 .metric-label{grid-column:1/-1;font-size:.6875rem;letter-spacing:.8px;font-weight:600;text-transform:uppercase;color:var(--muted)}
+.metric-label span{float:right;text-transform:none;letter-spacing:0;font-size:.75rem}
 .metric-value{display:flex;gap:7px;align-items:baseline;font-size:1.35rem;line-height:1.15;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.6px;white-space:nowrap}
 .metric-value small{font-weight:400;letter-spacing:0;color:var(--muted)}
 .metric-location{font-size:.75rem;color:var(--muted);white-space:nowrap}
 .metric:nth-child(1) .metric-value{color:var(--teal)}
 .metric:nth-child(3) .metric-value{color:var(--amber)}
+.notices{margin:8px 0 0;padding:8px 14px 8px 30px;border:1px solid #e6cf9f;border-radius:7px;background:#fffaf0;color:#6b4a12;font-size:.8125rem;line-height:1.5}
+.notices .bad{color:#9c3325;font-weight:600}
 .chart-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 16px;margin-top:8px;border-bottom:1px solid var(--line)}
 .position-controls{display:flex;align-items:center;gap:10px;font-size:.8125rem;padding:4px 0}
 .position-controls label{display:flex;align-items:center;gap:7px;white-space:nowrap}
@@ -179,6 +190,16 @@ td{text-align:right;padding:6px 12px;border-bottom:1px solid #edf2f5}
 :is(th,td):last-child{text-align:left}
 tr[data-station]{cursor:pointer}
 tr[data-station]:hover td{background:#eef8f4}
+.case-scroll{overflow-x:auto;margin:-12px -14px 0}
+.case-table th[scope=row]{position:static;background:none;color:var(--ink);text-align:left;border-bottom:1px solid #edf2f5;max-width:240px;overflow:hidden;text-overflow:ellipsis}
+.case-table thead th:first-child{text-align:left}
+.case-table .top{font-weight:700;color:var(--navy)}
+.case-table .case-message{text-align:left;color:#9a5608;white-space:normal}
+.case-table :is(th,td):last-child{text-align:right}
+.link-button{border:0;background:none;padding:0;color:#00655f;font-size:inherit;text-decoration:underline;text-underline-offset:2px}
+.link-button:hover:not(:disabled){background:none;color:var(--navy)}
+.envelope-title{margin:16px 0 6px;font-size:.875rem}
+.envelope{cursor:default}
 .checks{display:flex;flex-wrap:wrap;gap:4px 22px;padding:10px 2px 0;font-size:.75rem;color:var(--muted)}
 .checks b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
 .checks .warn,.checks .warn b{color:#9a5608}
@@ -210,6 +231,8 @@ dialog::backdrop{background:#0b1e2b66}
   .top-warning{order:3;flex:1 1 100%;margin:0;border-radius:7px}
 }
 @media(max-width:800px){
+  #restore-bar{margin:10px 16px 0}
+  .case-scroll{margin:-10px -8px 0}
   .workspace{grid-template-columns:minmax(0,1fr)}
   .inputs{position:static;max-height:none}
   #input-content{max-height:56vh}

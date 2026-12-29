@@ -8,7 +8,7 @@ globalThis.PileEngine = (() => {
   // An error the load stepping may recover from carries a code; the message is for the user.
   function failure(code,fr,en){const error=Error(tr(fr,en));error.code=code;return error;}
   const COHESIVE=['clay','stiff_clay','iso_clay'],SOIL_LAWS=[...COHESIVE,'sand','reese_sand'],LAYER_TYPES=[...SOIL_LAWS,'weak_rock','linear','user'];
-  const PROJECT_KEYS=['schemaVersion','name','author','date','comment','L','free','D','section','E','t','I','water','n','tolerance','maxIterations','steps','regularization','layers','cases','N','mode','kind','layering','sections','momentCurve','curveN'];
+  const PROJECT_KEYS=['schemaVersion','name','author','date','comment','L','free','D','section','E','t','I','water','n','tolerance','maxIterations','steps','regularization','layers','cases','N','mode','kind','layering','sections','momentCurve','curveN','hp','axis','Fy','phi','fc','fy','bars','bar','cover','phiC','phiS','group'];
   const LAYER_KEYS=['name','top','bottom','type','gammaDry','gammaSat','suTop','suBottom','eps50','J','phi','k','multiplier','curves','kind','suAvg','qu','Erm','RQD','krm','ocrTop','ocrBottom','plasticity','gap','teRatio','alphaAvg','su0'];
   function alphaLayers(c){const limit=Math.min(c.L-c.free,20*c.D);return c.layers.filter(l=>l?.top<limit&&l?.bottom>0);}
   function defaults() { return {
@@ -40,9 +40,37 @@ globalThis.PileEngine = (() => {
     num(c.L,tr('Longueur','Length'),0,1000,true);num(c.free,tr('Longueur libre','Free length'),0,c.L);
     if(c.free>=c.L)bad('La longueur libre doit être inférieure à L.','The free length must be less than L.');
     num(c.D,tr('Diamètre','Diameter'),0,100,true);num(c.E,tr('Module E','Modulus E'),0,1000,true);num(c.water,tr('Nappe','Water table'),0,10000);
-    if(!['solid','tube','custom'].includes(c.section))bad('Section inconnue.','Unknown section.');
+    if(!['solid','tube','custom','hp','concrete'].includes(c.section))bad('Section inconnue.','Unknown section.');
     if(c.section==='tube'){num(c.t,tr('Épaisseur','Thickness'),0,c.D/2,true);if(c.t>=c.D/2)bad('Le tube exige 0 < t < D/2.','A tube needs 0 < t < D/2.');}
     if(c.section==='custom')num(c.I,tr('Inertie I','Inertia I'),0,1e8,true);
+    if(c.section==='hp'){
+      if(!Object.hasOwn(PileSection.HP,String(c.hp)))bad('Profilé HP inconnu.','Unknown HP shape.');
+      if(!['strong','weak'].includes(c.axis))bad('Axe de flexion inconnu.','Unknown bending axis.');
+      num(c.Fy,'Fy (MPa)',100,1000);num(c.phi,'φ',.1,1);
+    }
+    if(c.section==='concrete'){
+      num(c.fc,'f′c (MPa)',20,60);num(c.fy,'fy (MPa)',200,600);num(c.phiC,'φc',.1,1);num(c.phiS,'φs',.1,1);
+      if(!Object.hasOwn(PileSection.BARS,String(c.bar)))bad('Barre inconnue.','Unknown bar.');
+      num(c.bars,tr('Nombre de barres','Number of bars'),6,100);if(!Number.isInteger(c.bars))bad('Le nombre de barres doit être entier.','The number of bars must be an integer.');
+      num(c.cover,tr('Enrobage (m)','Cover (m)'),.02,.3);
+      if(!errors.length){
+        const {radius}=PileSection.bars(c),gap=2*radius*Math.sin(Math.PI/c.bars)-PileSection.BARS[c.bar][0]/1000;
+        if(!(radius>c.D/8))bad('Enrobage trop grand pour ce diamètre.','Cover too large for this diameter.');
+        else if(gap<.02)bad('Barres trop serrées : moins de 20 mm entre elles.','Bars too close: less than 20 mm between them.');
+      }
+      if(c.sections!==undefined||c.momentCurve!==undefined)bad('La section en béton armé calcule sa loi M–κ : retirer les tronçons ou la loi saisie.','The reinforced concrete section computes its M–κ law: remove the segments or the entered law.');
+    }
+    if(c.group!==undefined){
+      const g=c.group;
+      if(!g||typeof g!=='object'||Array.isArray(g))bad('Groupe de pieux invalide.','Invalid pile group.');
+      else {
+        keys(g,['spacing','row','rows'],tr('Groupe','Group'));
+        num(g.spacing,tr('Entraxe (m)','Spacing (m)'),0,1000,true);
+        if(g.spacing<3*c.D*(1-1e-9))bad('Entraxe inférieur à 3 D : hors de la table des multiplicateurs de groupe.','Spacing below 3 D: outside the table of group multipliers.');
+        if(!['1','2','3','average'].includes(g.row))bad('Rangée du groupe inconnue.','Unknown group row.');
+        num(g.rows,tr('Nombre de rangées','Number of rows'),1,50);if(!Number.isInteger(g.rows))bad('Le nombre de rangées doit être entier.','The number of rows must be an integer.');
+      }
+    }
     num(c.n,tr('Nombre d’éléments','Number of elements'),4,400);
     if(!Number.isInteger(c.n))bad('Le nombre d’éléments doit être entier.','The number of elements must be an integer.');
     num(c.tolerance,tr('Tolérance','Tolerance'),1e-10,1e-3);num(c.maxIterations,tr('Itérations','Iterations'),1,300);num(c.steps,tr('Paliers','Load steps'),1,100);
@@ -212,7 +240,7 @@ globalThis.PileEngine = (() => {
     if(c._soil)return c;
     if(c.layering!=='georgiadis'&&!c.layers.some(l=>l.type==='iso_clay'))return c;
     if(c.layering==='georgiadis'&&c.layers.some(l=>!['clay','stiff_clay','sand','reese_sand','iso_clay'].includes(l.type)))throw failure('input','La correction de Georgiadis ne s’applique pas aux roches, aux ressorts linéaires et aux courbes saisies.','The Georgiadis correction does not apply to rock, linear springs or user curves.');
-    const key=JSON.stringify([c.D,c.L,c.free,c.water,c.layering,c.layers.map(({curves,...l})=>l)]),cached=soilCache.get(c);if(cached?.key===key)return cached.value;
+    const key=JSON.stringify([c.D,c.L,c.free,c.water,c.layering,c.group,c.layers.map(({curves,...l})=>l)]),cached=soilCache.get(c);if(cached?.key===key)return cached.value;
     const context={...c,_soil:{depths:c.layers.map(l=>l.top),alpha:0}};
     if(c.layers.some(l=>l.type==='iso_clay')&&alphaLayers(c).every(l=>['clay','stiff_clay','iso_clay'].includes(l.type))){
       const limit=Math.min(c.L-c.free,20*c.D);let sum=0;
@@ -248,7 +276,7 @@ globalThis.PileEngine = (() => {
     return rawCurve(y,depth,c,x,l);
   }
   function rawCurve(y,depth,c,x,l){
-    const sig=sigma(depth,c),mult=l.multiplier,a=Math.abs(y);let p=0,tangent=0,pu=0,y50,yrm,yA,transitions=[],points;
+    const sig=sigma(depth,c),mult=l.multiplier*PileSection.groupMultiplier(c.group,c.D),a=Math.abs(y);let p=0,tangent=0,pu=0,y50,yrm,yA,transitions=[],points;
     const sigEquivalent=depth>0?sig*x/depth:0;
     if(['clay','stiff_clay'].includes(l.type)){
       const su=l.suTop+(l.suBottom-l.suTop)*(depth-l.top)/(l.bottom-l.top);
@@ -309,10 +337,10 @@ globalThis.PileEngine = (() => {
     }return sum;
   }
   function soilEnergy(y,depth,c){
-    const l=layerAt(depth,c);if(l.type==='linear')return .5*l.k*y*y*l.multiplier;
+    const l=layerAt(depth,c);const mult=l.multiplier*PileSection.groupMultiplier(c.group,c.D);if(l.type==='linear')return .5*l.k*y*y*mult;
     let j=1;while(j<l.curves.length-1&&depth>l.curves[j].z)j++;
     const a=l.curves[j-1],b=l.curves[j],t=(depth-a.z)/(b.z-a.z);
-    return ((1-t)*tableEnergy(y,a.points)+t*tableEnergy(y,b.points))*l.multiplier;
+    return ((1-t)*tableEnergy(y,a.points)+t*tableEnergy(y,b.points))*mult;
   }
   function shape(t,h){return [1-3*t*t+2*t**3,h*(t-2*t*t+t**3),3*t*t-2*t**3,h*(-t*t+t**3)];}
   function rotation(t,h){return [(-6*t+6*t*t)/h,1-4*t+3*t*t,(6*t-6*t*t)/h,-2*t+3*t*t];}
@@ -324,18 +352,23 @@ globalThis.PileEngine = (() => {
     const law=interpolate(kappa,s.momentCurve);return {M:law.p,tangent:law.tangent,EI:kappa?law.p/kappa:law.tangent};
   }
   function dot(a,b){let x=0;for(let i=0;i<a.length;i++)x+=a[i]*b[i];return x;}
-  // Banded Cholesky (half-bandwidth 3) with diagonal scaling.
+  // Matrices are stored by bands: term (i, j) is in row i at j − i + 3, for |i − j| ≤ 3.
+  const band=size=>Array.from({length:size},()=>new Float64Array(7));
+  // Cholesky with diagonal scaling. L is stored with its diagonal in column 3.
   function linear(K,f,free){
-    const n=free.length,L=Array.from({length:n},()=>new Float64Array(n)),v=new Float64Array(n),u=new Float64Array(f.length),scale=free.map(i=>Math.sqrt(K[i][i]));
-    if(scale.some(s=>!(s>0)||!Number.isFinite(s)))throw failure('unstable','Pieu instable : flambement sous N ou résistance du sol épuisée.','Unstable pile: buckling under N or soil resistance exhausted.');
+    const n=free.length,L=Array.from({length:n},()=>new Float64Array(4)),v=new Float64Array(n),u=new Float64Array(f.length),scale=free.map(i=>Math.sqrt(K[i][3]));
+    const unstable=()=>failure('unstable','Pieu instable : flambement sous N ou résistance du sol épuisée.','Unstable pile: buckling under N or soil resistance exhausted.');
+    if(scale.some(s=>!(s>0)||!Number.isFinite(s)))throw unstable();
+    const term=(i,j)=>{const d=free[j]-free[i]+3;return d<0?0:K[free[i]][d]/(scale[i]*scale[j]);};
     for(let i=0;i<n;i++){
       for(let j=Math.max(0,i-3);j<=i;j++){
-        let a=K[free[i]][free[j]]/(scale[i]*scale[j]);for(let k=Math.max(0,i-3,j-3);k<j;k++)a-=L[i][k]*L[j][k];
-        if(i===j){if(!(a>1e-14)||!Number.isFinite(a))throw failure('unstable','Pieu instable : flambement sous N ou résistance du sol épuisée.','Unstable pile: buckling under N or soil resistance exhausted.');L[i][j]=Math.sqrt(a);}else L[i][j]=a/L[j][j];
+        let a=term(i,j);for(let k=Math.max(0,i-3,j-3);k<j;k++)a-=L[i][k-i+3]*L[j][k-j+3];
+        if(i===j){if(!(a>1e-14)||!Number.isFinite(a))throw unstable();L[i][3]=Math.sqrt(a);}else L[i][j-i+3]=a/L[j][3];
       }
-      let a=f[free[i]]/scale[i];for(let k=Math.max(0,i-3);k<i;k++)a-=L[i][k]*v[k];v[i]=a/L[i][i];
+      let a=f[free[i]]/scale[i];for(let k=Math.max(0,i-3);k<i;k++)a-=L[i][k-i+3]*v[k];v[i]=a/L[i][3];
     }
-    for(let i=n-1;i>=0;i--){let a=v[i];for(let k=i+1;k<Math.min(n,i+4);k++)a-=L[k][i]*u[free[k]];u[free[i]]=a/L[i][i];}for(let i=0;i<n;i++)u[free[i]]/=scale[i];return u;
+    for(let i=n-1;i>=0;i--){let a=v[i];for(let k=i+1;k<Math.min(n,i+4);k++)a-=L[k][i-k+3]*u[free[k]];u[free[i]]=a/L[i][3];}
+    for(let i=0;i<n;i++)u[free[i]]/=scale[i];return u;
   }
   function soilMovement(depth,load){
     const points=load.soilMovement||[];if(depth<0||!points.length)return 0;
@@ -353,23 +386,48 @@ globalThis.PileEngine = (() => {
     // Keep physical stations; omit uniform nodes that create slivers beside them.
     for(let i=1;i<n;i++){const a=i*c.L/n;if(!z.some(b=>Math.abs(a-b)<c.L/n/4))z.push(a);}return z.sort((a,b)=>a-b);
   }
+  // Axis, stiffness and resistance of the section for one axial force.
+  function sectionFor(c,N){
+    if(c.section==='concrete'){
+      const s=PileSection.concrete(c,N);
+      if(!s)throw failure('input','L’effort axial N dépasse ce que la section en béton armé peut porter.','The axial force N exceeds what the reinforced concrete section can carry.');
+      return {...s,I:Math.PI*c.D**4/64,limit:'resistance'};
+    }
+    if(c.section==='hp'){
+      const s=PileSection.hp(c.hp,c.axis),EI=c.E*1e6*s.I;
+      return {I:s.I,EI,...(c.sections||c.momentCurve?{}:{Mr:Math.max(0,s.S*(c.phi*c.Fy*1000-Math.abs(N)/s.A)),limit:'yield'})};
+    }
+    const I=c.section==='custom'?c.I:Math.PI*(c.D**4-(c.section==='tube'?(c.D-2*c.t)**4:0))/64;
+    return {I,EI:c.E*1e6*I};
+  }
   function solve(c,caseIndex=0,nOverride){
+    try{return solveCase(c,caseIndex,nOverride);}
+    catch(error){
+      if(c?.section==='concrete'&&['equilibrium','domain','unstable'].includes(error.code)){
+        const wrapped=failure(error.code,'Pas d’équilibre : la section en béton armé ou le sol n’a pas la résistance nécessaire pour ce cas.','No equilibrium: the reinforced concrete section or the soil is not strong enough for this case.');
+        wrapped.continuation=error.continuation;throw wrapped;
+      }
+      throw error;
+    }
+  }
+  function solveCase(c,caseIndex,nOverride){
     if(nOverride!==undefined)c={...c,n:nOverride};const valid=validate(c);if(!valid.ok){const error=Error(valid.errors.join('\n'));error.code='input';throw error;};
     if(!Number.isInteger(caseIndex)||!c.cases[caseIndex])throw failure('input','Cas de charge inconnu.','Unknown load case.');
     const input=c;c=prepareSoil(c);
-    const load=c.cases[caseIndex],z=mesh(c,c.n,load),count=z.length,size=2*count;
-    const denseBytes=4*size*size*8;
-    if(count-1>600||denseBytes>64*1024*1024)throw failure('input','Maillage trop grand : '+(count-1)+' éléments, limite 600. Réduire n ou le nombre d’interfaces.','Mesh too large: '+(count-1)+' elements, limit 600. Reduce n or the number of interfaces.');
-    const I=c.section==='custom'?c.I:Math.PI*(c.D**4-(c.section==='tube'?(c.D-2*c.t)**4:0))/64,EI=c.E*1e6*I;
+    const load=c.cases[caseIndex],section=sectionFor(c,load.N??c.N??0);
+    if(section.curve)c={...c,momentCurve:section.curve,curveN:load.N??c.N??0};
+    const z=mesh(c,c.n,load),count=z.length,size=2*count;
+    if(count-1>600)throw failure('input','Maillage trop grand : '+(count-1)+' éléments, limite 600. Réduire n ou le nombre d’interfaces.','Mesh too large: '+(count-1)+' elements, limit 600. Reduce n or the number of interfaces.');
+    const {I,EI}=section;
     const prescribed=new Map();if(['displacement','clamped'].includes(load.head))prescribed.set(0,load.yHead);if(['fixed','clamped'].includes(load.head))prescribed.set(1,load.thetaHead??0);
-    const K=Array.from({length:size},()=>new Float64Array(size)),G=K.map(r=>r.slice()),elements=[],springs=[],u=new Float64Array(size),external=new Float64Array(size),free=Array.from({length:size},(_,i)=>i).filter(i=>!prescribed.has(i)),N=load.N??c.N??0,nonlinear=!!c.momentCurve||c.sections?.some(s=>s.momentCurve);
+    const K=band(size),G=K.map(r=>r.slice()),elements=[],springs=[],u=new Float64Array(size),external=new Float64Array(size),free=Array.from({length:size},(_,i)=>i).filter(i=>!prescribed.has(i)),N=load.N??c.N??0,nonlinear=!!c.momentCurve||c.sections?.some(s=>s.momentCurve);
     external[0]=load.H;external[1]=-load.M;
     for(let e=0;e<count-1;e++){
       const h=z[e+1]-z[e],b=[[12,6*h,-12,6*h],[6*h,4*h*h,-6*h,2*h*h],[-12,-6*h,12,-6*h],[6*h,2*h*h,-6*h,4*h*h]];
       const section=sectionAt((z[e]+z[e+1])/2,c,EI);elements.push({e,h,section});
-      for(let i=0;i<4;i++)for(let j=0;j<4;j++)K[2*e+i][2*e+j]+=section.EI/h**3*b[i][j];
+      for(let i=0;i<4;i++)for(let j=0;j<4;j++)K[2*e+i][j-i+3]+=section.EI/h**3*b[i][j];
       // Consistent geometric stiffness -N integral N'^T N' dz, compression N>0.
-      if(N)for(const [xi,w] of [[-Math.sqrt(3/5),5/9],[0,8/9],[Math.sqrt(3/5),5/9]]){const B=rotation((xi+1)/2,h);for(let i=0;i<4;i++)for(let j=0;j<4;j++)G[2*e+i][2*e+j]-=N*h*w/2*B[i]*B[j];}
+      if(N)for(const [xi,w] of [[-Math.sqrt(3/5),5/9],[0,8/9],[Math.sqrt(3/5),5/9]]){const B=rotation((xi+1)/2,h);for(let i=0;i<4;i++)for(let j=0;j<4;j++)G[2*e+i][j-i+3]-=N*h*w/2*B[i]*B[j];}
       if(load.distributed?.length)for(const [xi,weight] of [[-Math.sqrt(3/5),5/9],[0,8/9],[Math.sqrt(3/5),5/9]]){
         const t=(xi+1)/2,B=shape(t,h),q=distributedAt(z[e]+t*h,load);for(let i=0;i<4;i++)external[2*e+i]+=weight*h/2*q*B[i];
       }
@@ -385,7 +443,7 @@ globalThis.PileEngine = (() => {
     const energyMode=nonlinear&&c.layers.filter(l=>l.top<c.L-c.free).every(l=>['user','linear'].includes(l.type));
     function state(v,ratio,tangent=false){
       const r=new Float64Array(size),A=tangent?(nonlinear?G.map(row=>row.slice()):K.map((row,i)=>Float64Array.from(row,(x,j)=>x+G[i][j]))):null;
-      for(let i=0;i<size;i++)for(let j=Math.max(0,i-3);j<Math.min(size,i+4);j++)r[i]+=(nonlinear?G[i][j]:K[i][j]+G[i][j])*v[j];
+      for(let i=0;i<size;i++)for(let j=Math.max(0,i-3);j<Math.min(size,i+4);j++)r[i]+=(nonlinear?G[i][j-i+3]:K[i][j-i+3]+G[i][j-i+3])*v[j];
       let energy=energyMode ? .5*dot(v,r)-ratio*dot(v,external) : 0;
       if(nonlinear)for(const {e,h,section} of elements){
         const uv=v.subarray(2*e,2*e+4),a=dot(curvature(0,h),uv),b=dot(curvature(1,h),uv),cuts=[0,1];
@@ -395,41 +453,46 @@ globalThis.PileEngine = (() => {
         cuts.sort((a,b)=>a-b);
         for(let j=1;j<cuts.length;j++){const lo=cuts[j-1],hi=cuts[j];if(hi-lo<1e-12)continue;for(const xi of [-1/Math.sqrt(3),1/Math.sqrt(3)]){const t=(lo+hi)/2+(hi-lo)*xi/2,B=curvature(t,h),law=bendingLaw(dot(B,uv),section),w=h*(hi-lo)/2;
           if(energyMode)energy+=w*(section.momentCurve?tableEnergy(dot(B,uv),section.momentCurve):.5*section.EI*dot(B,uv)**2);
-          for(let k=0;k<4;k++){r[2*e+k]+=w*law.M*B[k];if(A)for(let q=0;q<4;q++)A[2*e+k][2*e+q]+=w*law.tangent*B[k]*B[q];}
+          for(let k=0;k<4;k++){r[2*e+k]+=w*law.M*B[k];if(A)for(let q=0;q<4;q++)A[2*e+k][q-k+3]+=w*law.tangent*B[k]*B[q];}
         }}
       }
       // Sign convention: the internal moment at a free head equals the applied M.
       for(let i=0;i<size;i++)r[i]-=external[i]*ratio;
       for(const s of springs){const uv=v.subarray(2*s.e,2*s.e+4),law=curve(dot(s.B,uv)-ratio*soilMovement(s.soilDepth,load),s.soilDepth,c);
         if(energyMode)energy+=s.w*soilEnergy(dot(s.B,uv)-ratio*soilMovement(s.soilDepth,load),s.soilDepth,c);
-        for(let i=0;i<4;i++){r[2*s.e+i]+=s.w*law.p*s.B[i];if(A)for(let j=0;j<4;j++)A[2*s.e+i][2*s.e+j]+=s.w*law.tangent*s.B[i]*s.B[j];}
+        for(let i=0;i<4;i++){r[2*s.e+i]+=s.w*law.p*s.B[i];if(A)for(let j=0;j<4;j++)A[2*s.e+i][j-i+3]+=s.w*law.tangent*s.B[i]*s.B[j];}
       }
-      let norm=0,merit=0;for(const i of free){const v=Math.abs(r[i])/(i%2?mscale:fscale);norm=Math.max(norm,v);merit+=v*v;}return {r,A,norm,merit,energy};
+      let norm=0;for(const i of free)norm=Math.max(norm,Math.abs(r[i])/(i%2?mscale:fscale));return {r,A,norm,energy};
     }
     let iterations=0,increment=0;
-    const continuation={strategy:nonlinear?'bisect_on_failure':'fixed',lineSearch:energyMode?'potential_energy':nonlinear?'residual_merit':'residual_norm',nominalSteps:c.steps,attempts:0,acceptedSteps:0,rejectedSteps:0,minStepRatio:1,completedRatio:0};
+    const continuation={strategy:nonlinear?'bisect_on_failure':'fixed',lineSearch:energyMode?'potential_energy':nonlinear?'residual_work':'residual_norm',nominalSteps:c.steps,attempts:0,acceptedSteps:0,rejectedSteps:0,minStepRatio:1,completedRatio:0};
     function attemptStep(ratio){
       // Carry imposed increments by rigid translation/rotation: no artificial
       // curvature spike confined to the first element before the Newton solve.
       const dy=prescribed.has(0)?ratio*prescribed.get(0)-u[0]:0,dt=prescribed.has(1)?ratio*prescribed.get(1)-u[1]:0;
       if(dy||dt)for(let i=0;i<count;i++){u[2*i]+=dy+dt*z[i];u[2*i+1]+=dt;}
-      for(const [i,value] of prescribed)u[i]=ratio*value;let ok=false,lastResidual=Infinity,checkpointMerit=Infinity;increment=Infinity;
+      for(const [i,value] of prescribed)u[i]=ratio*value;let ok=false,lastResidual=Infinity;increment=Infinity;
       for(let it=0;it<c.maxIterations;it++){
         iterations++;const s=state(u,ratio,true);lastResidual=s.norm;
         if(s.norm<=c.tolerance&&(increment<=c.tolerance||s.norm===0)){ok=true;break;}
-        if(nonlinear&&!energyMode&&s.norm>c.tolerance&&it%10===0){
-          if(it>=20&&s.merit>.99*checkpointMerit)break;
-          checkpointMerit=s.merit;
-        }
         const du=linear(s.A,Float64Array.from(s.r,x=>-x),free);
         let move=0,scale=Math.max(1e-6,...u.filter((_,i)=>i%2===0).map(Math.abs));
         for(const i of free)move=Math.max(move,Math.abs(du[i])*(i%2?c.L:1));
         if(s.norm<=c.tolerance&&move/scale<=c.tolerance){increment=move/scale;ok=true;break;}
-        let accepted=false;
-        for(let alpha=1;alpha>=(nonlinear?2**-32:1/65536);alpha/=2){
+        const along=nonlinear&&!energyMode,slope0=along?dot(s.r,du):0;let accepted=false,low=0,domain=Infinity,lowSlope=slope0,high=0,highSlope=0,alpha=1;
+        for(let trials=0;alpha>=(nonlinear?2**-32:1/65536)&&trials<60;trials++){
           const trial=Float64Array.from(u,(v,i)=>v+alpha*du[i]);let test;
-          try{test=state(trial,ratio);}catch(err){if(err.code==='domain')continue;throw err;}
-          if((energyMode?test.energy<=s.energy+1e-4*alpha*dot(s.r,du):(nonlinear?test.merit<s.merit:test.norm<s.norm))||test.norm<=c.tolerance){u.set(trial);increment=alpha*move/scale;accepted=true;break;}
+          try{test=state(trial,ratio);}catch(err){if(err.code==='domain'){domain=alpha;alpha/=2;continue;}throw err;}
+          // Work of the residual along the step: it changes sign at the best length. The search
+          // stays between a length too short and a length too long.
+          const slope=along?dot(test.r,du):0;
+          if((energyMode?test.energy<=s.energy+1e-4*alpha*dot(s.r,du):along?slope0<0&&(Math.abs(slope)<=.3*Math.abs(slope0)||(slope<0&&alpha===1)):test.norm<s.norm)||test.norm<=c.tolerance){u.set(trial);increment=alpha*move/scale;accepted=true;break;}
+          if(!along){alpha/=2;continue;}
+          if(!(slope0<0))break;
+          if(slope<0){low=alpha;lowSlope=slope;}else {high=alpha;highSlope=slope;}
+          if(!high){alpha=Math.min(1,2*alpha);if(alpha===low||alpha>=domain){alpha=low;u.set(trial);increment=alpha*move/scale;accepted=true;break;}continue;}
+          const secant=low+(high-low)*lowSlope/(lowSlope-highSlope),margin=.1*(high-low);
+          alpha=Math.max(low+margin,Math.min(high-margin,secant));
         }
         if(!accepted)break;
       }
@@ -469,10 +532,10 @@ globalThis.PileEngine = (() => {
     const maxM=profile.reduce((a,p)=>Math.abs(p.M)>Math.abs(a.value)?{value:p.M,z:p.z}:a,{value:0,z:0}),maxV=profile.reduce((a,p)=>Math.abs(p.V)>Math.abs(a.value)?{value:p.V,z:p.z}:a,{value:0,z:0});
     const sumF=rows.reduce((a,s)=>a+s.F,0),sumM=rows.reduce((a,s)=>a+s.F*s.z,0),forceError=Math.abs(sumF-totalH-qTotal.force)/Math.max(fscale,Math.abs(totalH)),momentError=Math.abs(sumM+totalM-qTotal.moment+N*(u[0]-u[size-2]))/Math.max(mscale,Math.abs(totalM));
     if(!Number.isFinite(final.norm)||forceError>Math.max(1e-5,100*c.tolerance)||momentError>Math.max(1e-5,100*c.tolerance))throw failure('equilibrium','L’équilibre global du pieu n’est pas vérifié.','The global equilibrium of the pile is not satisfied.');
-    return {c:JSON.parse(JSON.stringify(input)),caseIndex,nodes,profile,springs:rows,EI,I,N,equivalentLayerTops:c._soil?.depths,isoAlpha:c._soil?.alpha,y0:u[0],theta0:u[1],maxM,maxV,iterations,residual:final.norm,increment,continuation,forceError,momentError,headReaction,reactionH,totalH,totalM,distributedResultant:qTotal.force,distributedMoment:qTotal.moment,converged:true,mesh:{requested:c.n,elements:count-1,nodes:count,weights:rows.reduce((a,s)=>a+s.w,0)}};
+    return {c:JSON.parse(JSON.stringify(input)),caseIndex,nodes,profile,springs:rows,EI,I,N,section:section.limit?{limit:section.limit,Mr:section.Mr,Mcr:section.Mcr,Mn:section.Mn,brittle:section.brittle}:null,groupMultiplier:PileSection.groupMultiplier(c.group,c.D),equivalentLayerTops:c._soil?.depths,isoAlpha:c._soil?.alpha,y0:u[0],theta0:u[1],maxM,maxV,iterations,residual:final.norm,increment,continuation,forceError,momentError,headReaction,reactionH,totalH,totalM,distributedResultant:qTotal.force,distributedMoment:qTotal.moment,converged:true,mesh:{requested:c.n,elements:count-1,nodes:count,weights:rows.reduce((a,s)=>a+s.w,0)}};
   }
   function springRows(c,caseIndex=0){return (c.springs?c:solve(c,caseIndex)).springs.map(s=>({...s}));}
-  return {setLanguage,defaults,validate,curve,solve,springRows,soilMovement,bendingLaw,tableEnergy,soilEnergy};
+  return {setLanguage,sectionFor,defaults,validate,curve,solve,springRows,soilMovement,bendingLaw,tableEnergy,soilEnergy};
 })();
 
 // Loaded as a Web Worker, the engine answers one request per message.
