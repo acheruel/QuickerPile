@@ -28,9 +28,9 @@ function renderMetrics(){
   $('#metrics').innerHTML=[
     [L('Déplacement en tête','Head displacement'),r?.y0*1000,'mm'],
     [L('Rotation en tête','Head rotation'),r?.theta0*1000,'mrad'],
-    [L('Moment max |M|','Max |M|'),r?.maxM.value,'kN·m',r&&at(r.maxM.z)],
+    [L('Moment max |M|','Max |M|'),r?.maxM.value,'kN·m',r&&at(r.maxM.z),r?.section?.limit&&`${demandText(r)} ${L('de','of')} Mr`],
     [L('Effort tranchant max |V|','Max |V|'),r?.maxV.value,'kN',r&&at(r.maxV.z)],
-  ].map(([label,value,unit,where])=>`<div class="metric"><div class="metric-label">${label}</div><div class="metric-value">${fmtAuto(value)} <small>${unit}</small></div><div class="metric-location">${r&&where||''}</div></div>`).join('');
+  ].map(([label,value,unit,where,share])=>`<div class="metric"><div class="metric-label">${label}${share?`<span>${share}</span>`:''}</div><div class="metric-value">${fmtAuto(value)} <small>${unit}</small></div><div class="metric-location">${r&&where||''}</div></div>`).join('');
 }
 function checkItems(){
   if(!result)return [];
@@ -39,6 +39,7 @@ function checkItems(){
   if(imposesRotation(item))items.push([L('Réaction M en tête','Head reaction M'),`${fmtAuto(r.headReaction)} kN·m`]);
   items.push([L('Écart d’équilibre','Equilibrium gap'),gap<.001?`< ${fmt(.001,3)} %`:`${fmt(gap,3)} %`,gap>.1]);
   if(mesh)items.push([L(`Écart avec ${mesh.n} éléments`,`Difference with ${mesh.n} elements`),`${fmt(mesh.max)} %`,mesh.max>1]);
+  if(r.groupMultiplier<1)items.push([L('Multiplicateur de groupe','Group multiplier'),fmt(r.groupMultiplier)]);
   if(r.isoAlpha>0)items.push([L('α moyen','Average α'),fmt(r.isoAlpha,3)]);
   if(project.layering==='georgiadis'&&r.equivalentLayerTops)items.push([L('Profondeurs équivalentes aux toits','Equivalent depths at layer tops'),`${r.equivalentLayerTops.map(v=>fmt(v)).join(' ; ')} m`]);
   return items;
@@ -194,9 +195,10 @@ function stationTable(r=result){
 }
 function renderView(){
   $$('[data-view]').forEach(b=>{const on=b.dataset.view===view;b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;});
-  for(const name of ['diagrams','curves','table']){$(`#${name}-view`).classList.toggle('hidden',name!==view);$(`#${name}-controls`)?.classList.toggle('hidden',name!==view||(name==='diagrams'&&!result));}
+  for(const name of ['diagrams','curves','table','cases']){$(`#${name}-view`).classList.toggle('hidden',name!==view);$(`#${name}-controls`)?.classList.toggle('hidden',name!==view||(name==='diagrams'&&!result));}
   if(view==='diagrams')renderDiagrams();
   else if(view==='curves')renderCurve();
+  else if(view==='cases')renderCases();
   else $('#table-view').innerHTML=result?`<div class="table-scroll">${stationTable()}</div>`:placeholder();
 }
-function renderResults(){renderBand();renderMetrics();renderView();renderChecks();}
+function renderResults(){renderBand();renderMetrics();renderNotices();renderView();renderChecks();renderSection();}

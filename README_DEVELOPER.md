@@ -6,8 +6,10 @@
 |---|---|
 | `dist/index.html`, `dist/css/app.css` | Page et styles, communs avec QuickerBridge |
 | `dist/js/engine.js` | Moteur de calcul, sans accès à la page ; aussi chargé comme Web Worker |
+| `dist/js/section.js` | Sections HP et béton armé, multiplicateurs de groupe ; chargé avec le moteur |
 | `dist/js/core.js` | Langue, nombres, menus |
 | `dist/js/inputs.js`, `results.js`, `report.js`, `method.js` | Données, résultats, rapport, méthode |
+| `dist/js/cases.js`, `autosave.js` | Avertissements, synthèse des cas ; sauvegarde dans le navigateur |
 | `dist/js/springs.js`, `examples.js` | Exports CSV, exemples |
 | `dist/js/boot.js` | État, calcul, fichiers, annulation, événements |
 | `quickerpile/version.py` | Numéro de version, date et auteur (seule source) |

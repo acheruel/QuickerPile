@@ -55,11 +55,27 @@ def test_buckling_load_amplifies_and_is_detected():
     assert one("solve", c=above)["code"] == "unstable"
 
 
+def plain(c, index):
+    """The same pile with its stiffness and p-multipliers written out for the Python solver."""
+    axial = c["cases"][index].get("N", c.get("N", 0))
+    section = one("section", c=c, N=axial)
+    c = copy.deepcopy(c)
+    if c["section"] in ("hp", "concrete"):
+        c.update(section="custom", I=section["EI"] / (c["E"] * 1e6))
+    if "curve" in section:
+        c.update(momentCurve=section["curve"], curveN=axial)
+    if "group" in c:
+        factor = one("group", group=c.pop("group"), D=c["D"])
+        for layer in c["layers"]:
+            layer["multiplier"] *= factor
+    return c
+
+
 @pytest.mark.parametrize("name", EXAMPLES)
 def test_examples_match_the_python_solver(name):
     c = dict(EXAMPLES[name], n=30, steps=5)
     for index in range(len(c["cases"])):
-        r, expected = solve(c, index), reference.solve(c, index)
+        r, expected = solve(c, index), reference.solve(plain(c, index), index)
         y = np.array([node["y"] for node in r["nodes"]])
         assert y == pytest.approx(expected["y"], abs=2e-6 * max(abs(y)))
         assert abs(r["forceError"]) < 1e-6 and abs(r["momentError"]) < 1e-6

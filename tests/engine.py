@@ -12,6 +12,7 @@ vm.runInThisContext("const lang='en',L=(fr,en)=>en;"+sources.map(f=>fs.readFileS
 PileEngine.setLanguage('en');
 const calls={
   defaults:()=>PileEngine.defaults(),solve:q=>PileEngine.solve(q.c,q.case||0),curve:q=>PileEngine.curve(q.y,q.z,q.c),
+  section:q=>PileEngine.sectionFor(q.c,q.N),hp:q=>PileSection.hp(q.name,q.axis),group:q=>PileSection.groupMultiplier(q.group,q.D),
   validate:q=>PileEngine.validate(q.c),energy:q=>PileEngine.soilEnergy(q.y,q.z,q.c),tableEnergy:q=>PileEngine.tableEnergy(q.y,q.points),
   examples:()=>EXAMPLES.map(e=>({id:e.id,project:e.build()})),sample:q=>PileExport.sampleCurve(q.c,q.z),
   springCsv:q=>PileExport.buildSpringCsv(q.c,PileEngine.solve(q.c,0)),
@@ -21,7 +22,9 @@ console.log(JSON.stringify(requests.map(q=>{try{return calls[q.call](q);}catch(e
 
 
 def ask(*requests):
-    sources = [str(JS / f"{name}.js") for name in ("engine", "springs", "examples")]
+    sources = [
+        str(JS / f"{name}.js") for name in ("section", "engine", "springs", "examples")
+    ]
     run = subprocess.run(
         [shutil.which("node"), "-e", RUNNER],
         input=json.dumps({"sources": sources, "requests": requests}),

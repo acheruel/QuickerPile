@@ -50,12 +50,41 @@ function nameRow(path,value,label,action,index,removable){
   return `<div class="card-head"><input type="text" data-path="${path}" maxlength="200" value="${esc(value)}" aria-label="${label}"><button type="button" class="icon-button" data-action="${action}" data-index="${index}" title="${remove}" aria-label="${remove} : ${esc(value)}"${removable?'':' disabled'}>×</button></div>`;
 }
 
-function sectionInertia(p=project){
-  if(p.section==='custom')return p.I;
-  return Math.PI/64*(p.D**4-(p.section==='tube'?(p.D-2*p.t)**4:0));
+// Section as the engine sees it, for one axial force. Nothing while a value is invalid.
+function sectionInfo(N=project.cases[caseIndex]?.N??project.N??0){try{return check().ok?PileEngine.sectionFor(project,N):null;}catch{return null;}}
+const sectionEI=()=>sectionInfo()?.EI??NaN;
+function stiffnessText(){
+  const p=project,N=p.cases[caseIndex]?.N??p.N??0,s=sectionInfo(N);
+  if(!s)return '';
+  const lines=[`I = <b>${sci(s.I)} m⁴</b>`,`EI = <b>${fmt(s.EI,0)} kN·m²</b>${s.curve?` ${L('avant fissuration','before cracking')}`:''}`];
+  if(s.curve)lines.splice(0,1,`As/Ag = <b>${fmt(100*PileSection.bars(p).ratio)} %</b>`,`Ec = <b>${fmt(PileSection.elasticModulus(p.fc)/1e6,1)} GPa</b>`);
+  if(s.curve)lines.push(`Mcr = <b>${fmtAuto(s.Mcr)} kN·m</b>`);
+  if(s.limit)lines.push(`Mr = <b>${fmtAuto(s.Mr)} kN·m</b> ${L('pour','for')} N = ${fmtAuto(N)} kN`);
+  return `<div class="section-summary">${sectionDrawing(p)}<div>${lines.join('<br>')}</div></div>${s.curve?bendingChart(s):''}`;
 }
-const sectionEI=(p=project)=>p.E*1e6*sectionInertia(p);
-const stiffnessText=()=>`I = <b>${sci(sectionInertia())} m⁴</b><br>EI = <b>${fmt(sectionEI(),0)} kN·m²</b>`;
+function sectionDrawing(p){
+  const size=84,middle=size/2;let shape='';
+  if(p.section==='concrete'){
+    const k=(middle-3)/(p.D/2),{radius}=PileSection.bars(p),r=Math.max(1.6,k*PileSection.BARS[p.bar][0]/2000);
+    shape=`<circle cx="${middle}" cy="${middle}" r="${middle-3}" fill="#dfe7eb" stroke="#5d7684"/>`+Array.from({length:p.bars},(_,j)=>{const a=2*Math.PI*j/p.bars;return `<circle cx="${(middle+k*radius*Math.sin(a)).toFixed(1)}" cy="${(middle-k*radius*Math.cos(a)).toFixed(1)}" r="${r.toFixed(1)}" fill="#17374b"/>`;}).join('');
+  }else if(p.section==='hp'){
+    // The load acts from left to right.
+    const [d,b,t,w]=PileSection.HP[p.hp],k=(size-6)/Math.max(d,b),x=d*k/2,y=b*k/2,rect=(a,c,e,f)=>`<rect x="${a.toFixed(1)}" y="${c.toFixed(1)}" width="${e.toFixed(1)}" height="${f.toFixed(1)}"/>`;
+    shape=`<g fill="#5d7684"${p.axis==='weak'?` transform="rotate(90 ${middle} ${middle})"`:''}>${rect(middle-x,middle-y,t*k,2*y)}${rect(middle+x-t*k,middle-y,t*k,2*y)}${rect(middle-x,middle-w*k/2,2*x,w*k)}</g>`;
+  }else return '';
+  return `<svg width="${size}" height="${size}" aria-hidden="true">${shape}</svg>`;
+}
+// Moment-curvature law of the reinforced concrete section, with the largest moment of the case.
+function bendingChart(s){
+  const width=300,height=150,left=44,right=width-8,top=10,bottom=height-30,[kEnd,mEnd]=s.curve.at(-1),X=k=>left+k/kEnd*(right-left),Y=m=>bottom-m/(1.08*mEnd)*(bottom-top);
+  let svg='';
+  for(const m of niceTicks(1.08*mEnd,4))svg+=`<line x1="${left}" x2="${right}" y1="${Y(m)}" y2="${Y(m)}" stroke="#edf2f5"/><text x="${left-6}" y="${Y(m)+4}" text-anchor="end">${inputText(m)}</text>`;
+  for(const k of niceTicks(kEnd*1000,4))svg+=`<text x="${X(k/1000)}" y="${bottom+14}" text-anchor="middle">${inputText(k)}</text>`;
+  svg+=`<path d="M${left} ${bottom}H${right}" stroke="#9fb3be"/><line x1="${left}" x2="${right}" y1="${Y(s.Mr)}" y2="${Y(s.Mr)}" stroke="#b66c16" stroke-dasharray="4 3"/><text x="${right}" y="${Y(s.Mr)+13}" text-anchor="end" style="fill:#81601f">Mr</text><polyline points="${s.curve.map(([k,m])=>`${X(k).toFixed(1)},${Y(m).toFixed(1)}`).join(' ')}" fill="none" stroke="#008378" stroke-width="2"/>`;
+  const M=result&&!stale?Math.abs(result.maxM.value):0,j=s.curve.findIndex(p=>p[1]>=M);
+  if(M&&j>0){const [a,b]=[s.curve[j-1],s.curve[j]],k=a[0]+(b[0]-a[0])*(M-a[1])/(b[1]-a[1]||1);svg+=`<circle cx="${X(k)}" cy="${Y(M)}" r="4.5" fill="#008378" stroke="#fff" stroke-width="1.5"/>`;}
+  return `<svg class="py-plot" width="${width}" height="${height}" role="img" aria-label="${L('Loi moment-courbure de la section','Moment-curvature law of the section')}">${svg}<text x="${(left+right)/2}" y="${height-3}" text-anchor="middle">κ (10⁻³/m) ; M (kN·m)</text></svg>`;
+}
 
 function bendingEditor(section,prefix){
   const at=prefix?prefix+'.':'',data=`data-section="${prefix}"`;
@@ -70,11 +99,21 @@ function pilePanel(){
   const geometry=field('L',L('Longueur L','Length L'),p.L,'m',{min:.1,max:1000})
     +field('free',L('Longueur libre','Free length'),p.free,'m',{min:0,title:L('Hauteur de la tête au-dessus du terrain','Height of the head above the ground line')})
     +field('D',L('Diamètre D','Diameter D'),p.D,'m',{min:.01,max:100});
-  const section=choice('section','Section',p.section,[['solid',L('Cercle plein','Solid circle')],['tube',L('Tube','Tube')],['custom',L('Inertie saisie','User inertia')]])
-    +(p.section==='tube'?field('t',L('Épaisseur','Thickness'),p.t,'mm',{scale:1000,min:.1}):'')
-    +(custom?field('I','I',p.I,'m⁴',{min:0}):'')
-    +field('E','E',p.E,'GPa',{min:.01,max:1000})+`<div class="section-props" id="section-props">${stiffnessText()}</div>`
-    +(custom?help(L('D reste la largeur de réaction du sol.','D remains the width of the soil reaction.')):'');
+  const phi=(path,label)=>field(path,label,p[path],'',{min:.1,max:1,title:L('Coefficient de résistance appliqué à Mr seulement, pas à la rigidité.','Resistance factor applied to Mr only, not to the stiffness.')});
+  const own={
+    solid:()=>'',tube:()=>field('t',L('Épaisseur','Thickness'),p.t,'mm',{scale:1000,min:.1}),custom:()=>field('I','I',p.I,'m⁴',{min:0}),
+    hp:()=>choice('hp',L('Profilé','Shape'),p.hp,Object.keys(PileSection.HP).map(name=>[name,name]))
+      +choice('axis',L('Flexion','Bending'),p.axis,[['strong',L('Axe fort','Strong axis')],['weak',L('Axe faible','Weak axis')]])
+      +field('Fy','Fy',p.Fy,'MPa',{min:100,max:1000})+phi('phi','φ'),
+    concrete:()=>field('fc','f′c',p.fc,'MPa',{min:20,max:60})+field('bars',L('Nombre de barres','Number of bars'),p.bars,'',{min:6,max:100})
+      +choice('bar',L('Barres','Bars'),p.bar,Object.keys(PileSection.BARS).map(name=>[name,name]))
+      +field('cover',L('Enrobage des barres','Cover to the bars'),p.cover,'mm',{scale:1000,min:20,max:300,title:L('Du parement jusqu’aux barres longitudinales, étriers compris.','From the surface to the longitudinal bars, ties included.')})
+      +field('fy','fy',p.fy,'MPa',{min:200,max:600})+phi('phiC','φc')+phi('phiS','φs'),
+  }[p.section]();
+  const section=choice('section','Section',p.section,[['concrete',L('Béton armé','Reinforced concrete')],['hp',L('Profilé HP','HP shape')],['tube',L('Tube','Tube')],['solid',L('Cercle plein, EI constant','Solid circle, constant EI')],['custom',L('Inertie saisie','User inertia')]])
+    +own+(p.section==='concrete'?'':field('E','E',p.E,'GPa',{min:.01,max:1000}))+`<div class="section-props" id="section-props">${stiffnessText()}</div>`
+    +(custom?help(L('D reste la largeur de réaction du sol.','D remains the width of the soil reaction.')):'')
+    +(p.section==='hp'?help(L('D est la largeur appuyée sur le sol, reprise du profilé. Mr correspond au début de la plastification.','D is the width bearing on the soil, taken from the shape. Mr is the onset of yielding.')):'');
   const segments=p.sections?p.sections.map((s,i)=>`<div class="sub-card"><div class="sub-head"><b>${L('Tronçon','Segment')} ${i+1}</b><small>${inputText(s.top)} – ${inputText(s.bottom)} m</small>${p.sections.length>1?`<button type="button" class="icon-button" data-action="delete-section" data-index="${i}" aria-label="${L('Supprimer le tronçon','Delete segment')} ${i+1}">×</button>`:''}</div>`
       +(i<p.sections.length-1?field(`sections.${i}.bottom`,L('Bas, depuis la tête','Bottom, from the head'),s.bottom,'m',{min:0}):'')
       +field(`sections.${i}.EI`,'EI',s.EI,'kN·m²',{min:0})+bendingEditor(s,`sections.${i}`)+'</div>').join('')
@@ -83,7 +122,19 @@ function pilePanel(){
   const meta=p.sections?`${p.sections.length} ${L('tronçons','segments')}`:p.momentCurve?'M–κ':L('constante','constant');
   return group('geometry',L('Géométrie','Geometry'),`${L('fiche','embedded')} ${inputText(p.L-p.free)} m`,geometry)
     +group('section','Section','',section)
-    +group('stiffness',L('Rigidité variable','Variable stiffness'),meta,segments,!!(p.sections||p.momentCurve));
+    +(p.section==='concrete'?'':group('stiffness',L('Rigidité variable','Variable stiffness'),meta,segments,!!(p.sections||p.momentCurve)))+groupPanel();
+}
+
+// The multiplier applies to the p of every layer, on top of the multiplier of the layer.
+const groupText=()=>{const g=project.group;return `s/D = <b>${fmt(g.spacing/project.D,1)}</b><br>${L('Multiplicateur de p','p-multiplier')} = <b>${fmt(PileSection.groupMultiplier(g,project.D))}</b>`;};
+function groupPanel(){
+  const g=project.group;
+  return group('group',L('Groupe de pieux','Pile group'),g?`× ${fmt(PileSection.groupMultiplier(g,project.D))}`:L('pieu isolé','single pile'),
+    choice('group.row',L('Rangée','Row'),g?.row||'none',[['none',L('Pieu isolé','Single pile')],['1',L('1re, ou rangée unique','1st, or single row')],['2',L('2e','2nd')],['3',L('3e et suivantes','3rd and beyond')],['average',L('Moyenne du groupe','Group average')]])
+    +(g?field('group.spacing',L('Entraxe','Spacing'),g.spacing,'m',{min:.1,title:L('Dans la direction de la charge ; pour une rangée unique, le long de la rangée.','In the direction of the load; for a single row, along the row.')})
+      +(g.row==='average'?field('group.rows',L('Nombre de rangées','Number of rows'),g.rows,'',{min:1,max:50}):'')
+      +`<div class="section-props" id="group-props">${groupText()}</div>`
+      +help(L('AASHTO LRFD, table 10.7.2.4-1, entre 3 D et 5 D. La 1re rangée est en avant, dans le sens de la charge. Au-delà de 5 D, la valeur à 5 D est conservée.','AASHTO LRFD, Table 10.7.2.4-1, between 3 D and 5 D. The 1st row is the front one, in the direction of the load. Beyond 5 D, the value at 5 D is kept.')):''),!!g);
 }
 
 function soilFields(l,at){
@@ -146,6 +197,7 @@ function optionPanel(){
 }
 
 function renderInputs(){
+  lengthStart=null;
   $('#project-name').value=project.name;
   $('#input-content').innerHTML={pile:pilePanel,soil:soilPanel,cases:casePanel,options:optionPanel}[inputPanel]();
   $$('#input-content .qb-num').forEach(checkInput);
@@ -156,21 +208,46 @@ function setPath(path,value){
   const keys=path.split('.'),last=keys.pop();
   keys.reduce((object,key)=>object[key],project)[last]=value;
 }
-// Depths that were at the end of the pile, or at an interface, follow the value being edited.
-function follow(path,before){
-  const p=project,near=(a,b)=>Math.abs(a-b)<1e-9;
-  const layer=/^layers\.(\d+)\.bottom$/.exec(path),segment=/^sections\.(\d+)\.bottom$/.exec(path);
+function followInterface(path){
+  const p=project,layer=/^layers\.(\d+)\.bottom$/.exec(path),segment=/^sections\.(\d+)\.bottom$/.exec(path);
   if(layer&&p.layers[+layer[1]+1])p.layers[+layer[1]+1].top=p.layers[layer[1]].bottom;
   if(segment&&p.sections[+segment[1]+1])p.sections[+segment[1]+1].top=p.sections[segment[1]].bottom;
-  if(path!=='L'&&path!=='free')return;
-  const toe=p.L-p.free,oldToe=before.L-before.free;
-  if(!Number.isFinite(toe))return;
-  if(near(p.layers.at(-1).bottom,oldToe))p.layers.at(-1).bottom=toe;
-  if(p.sections&&near(p.sections.at(-1).bottom,before.L))p.sections.at(-1).bottom=p.L;
-  for(const c of p.cases){
-    if(c.distributed?.length&&near(c.distributed.at(-1).bottom,before.L))c.distributed.at(-1).bottom=p.L;
-    if(c.soilMovement?.length&&near(c.soilMovement.at(-1)[0],oldToe))c.soilMovement.at(-1)[0]=toe;
+}
+// While a length is typed ("1", then "16"), everything is worked out again from the project as it was before.
+let lengthStart=null;
+function followLength(){
+  const p=project,o=lengthStart,near=(a,b)=>Math.abs(a-b)<1e-9,toe=p.L-p.free,oldToe=o.L-o.free;
+  if(!(toe>0))return;
+  // The soil profile may go deeper than the pile. It is extended only when the pile gets longer.
+  const last=p.layers.at(-1),bottom=o.layers.at(-1).bottom;
+  last.bottom=near(bottom,oldToe)&&toe>last.top?toe:Math.max(bottom,near(bottom,oldToe)?0:toe);
+  if(o.sections){
+    p.sections=clone(o.sections).filter((s,i)=>!i||s.top<p.L);
+    if(near(o.sections.at(-1).bottom,o.L)||p.sections.at(-1).bottom>p.L)p.sections.at(-1).bottom=p.L;
   }
+  p.cases.forEach((c,i)=>{
+    const {distributed,soilMovement}=o.cases[i];
+    if(distributed?.length){
+      c.distributed=clone(distributed).filter(q=>q.top<p.L);const q=c.distributed.at(-1);
+      if(q&&q.bottom>p.L){q.qBottom=q.qTop+(q.qBottom-q.qTop)*(p.L-q.top)/(q.bottom-q.top);q.bottom=p.L;}
+      else if(q&&near(q.bottom,o.L))q.bottom=p.L;
+      if(!c.distributed.length)delete c.distributed;
+    }
+    if(soilMovement?.length&&near(soilMovement.at(-1)[0],oldToe)){
+      c.soilMovement=clone(soilMovement);
+      if(toe>=oldToe)c.soilMovement.at(-1)[0]=toe;
+      else {const u=PileEngine.soilMovement(toe,{soilMovement});c.soilMovement=[...c.soilMovement.filter(q=>q[0]<toe-1e-9),[toe,u]];}
+    }
+  });
+}
+// Stiffness and width go with the section; a value that was typed is kept.
+const usualE=section=>['tube','hp'].includes(section)?200:30;
+function setSection(section){
+  const p=project,before=p.section;p.section=section;
+  for(const [key,value] of Object.entries(SECTION_DEFAULTS[section]||{}))p[key]??=value;
+  if(p.E===usualE(before))p.E=usualE(section);
+  if(section==='hp')p.D=PileSection.hp(p.hp,p.axis).width;else if(before==='hp')p.D=section==='tube'?.61:.8;
+  if(section==='concrete'){delete p.sections;delete p.momentCurve;delete p.curveN;}
 }
 function setSoilType(layer,type){
   layer.type=type;
@@ -198,17 +275,24 @@ function onInput(el){
     const layer=/^layers\.(\d+)\.type$/.exec(path),head=/^cases\.(\d+)\.head$/.exec(path);
     if(layer){forgetPending(`layers.${layer[1]}.`);setSoilType(project.layers[layer[1]],el.value);}
     else if(head)setHead(project.cases[head[1]],el.value);
+    else if(path==='section')setSection(el.value);
+    else if(path==='hp'||path==='axis'){project[path]=el.value;project.D=PileSection.hp(project.hp,project.axis).width;}
+    else if(path==='group.row'){if(el.value==='none')delete project.group;else {project.group={spacing:Number((3*project.D).toPrecision(4)),rows:3,...project.group,row:el.value};openGroups.group=true;}}
     else setPath(path,el.value);
     renderInputs();changed();$(`[data-path="${path}"]`)?.focus();return;
   }
   if(!el.classList.contains('qb-num')){setPath(path,el.value);changed();return;}
-  const typed=checkInput(el),before={L:project.L,free:project.free};
-  // An invalid entry keeps the old end depths, so that the next valid one still moves them.
-  if(['L','free'].includes(path)&&!Number.isFinite(typed)){pendingText.set(path,{text:el.value,message:L('nombre attendu','number expected')});changed();return;}
+  const typed=checkInput(el),length=['L','free'].includes(path);
+  if(length)lengthStart??=clone(project);
+  if(length&&!Number.isFinite(typed)){pendingText.set(path,{text:el.value,message:L('nombre attendu','number expected')});changed();return;}
   pendingText.delete(path);
-  setPath(path,Number((typed/Number(el.dataset.scale)).toPrecision(12)));follow(path,before);
-  const props=$('#section-props');if(props)props.innerHTML=stiffnessText();
+  setPath(path,Number((typed/Number(el.dataset.scale)).toPrecision(12)));if(length)followLength();else followInterface(path);
+  renderSection();
   changed();
+}
+function renderSection(){
+  const props=$('#section-props'),shared=$('#group-props');
+  if(props)props.innerHTML=stiffnessText();if(shared)shared.innerHTML=groupText();
 }
 function forgetPending(prefix=''){for(const key of [...pendingText.keys()])if(key.startsWith(prefix))pendingText.delete(key);}
 
